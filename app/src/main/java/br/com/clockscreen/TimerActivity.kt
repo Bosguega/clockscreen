@@ -59,6 +59,9 @@ class TimerActivity : AppCompatActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         buildUi()
+        display.setModernStyle(
+            getSharedPreferences("clock_settings", MODE_PRIVATE).getString("display_style", "classic") == "modern"
+        )
         val savedEnd = getSharedPreferences(TimerAlarmReceiver.PREFS, MODE_PRIVATE)
             .getLong(TimerAlarmReceiver.KEY_END_TIME, 0L)
         if (savedEnd > System.currentTimeMillis()) {

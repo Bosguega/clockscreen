@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 
@@ -12,6 +13,12 @@ class SevenSegmentTimerView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
     private var remainingSeconds = 0L
+    private var modernStyle = false
+
+    fun setModernStyle(enabled: Boolean) {
+        modernStyle = enabled
+        invalidate()
+    }
     private val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(255, 28, 18)
         style = Paint.Style.FILL
@@ -44,7 +51,7 @@ class SevenSegmentTimerView @JvmOverloads constructor(
         val digitWidth = heightUnit * 0.62f
         val spacing = heightUnit * 0.16f
         val colonWidth = heightUnit * 0.30f
-        val totalWidth = digitWidth * 6 + spacing * 5 + colonWidth * 2
+        val totalWidth = digitWidth * 6 + spacing * 3 + colonWidth * 2
         var x = (width - totalWidth) / 2f
         val y = (height - heightUnit) / 2f
 
@@ -74,7 +81,22 @@ class SevenSegmentTimerView @JvmOverloads constructor(
         )
         val active = segments[value] ?: ""
         rects.forEach { (key, rect) ->
-            canvas.drawRect(rect[0], rect[1], rect[2], rect[3], if (key in active) lit else dim)
+            val paint = if (key in active) lit else dim
+            if (!modernStyle) {
+                canvas.drawRect(rect[0], rect[1], rect[2], rect[3], paint)
+            } else {
+                val cut = minOf(rect[2] - rect[0], rect[3] - rect[1]) * 0.42f
+                val path = Path().apply {
+                    moveTo(rect[0] + cut, rect[1])
+                    lineTo(rect[2] - cut, rect[1])
+                    lineTo(rect[2], (rect[1] + rect[3]) / 2f)
+                    lineTo(rect[2] - cut, rect[3])
+                    lineTo(rect[0] + cut, rect[3])
+                    lineTo(rect[0], (rect[1] + rect[3]) / 2f)
+                    close()
+                }
+                canvas.drawPath(path, paint)
+            }
         }
     }
 }
