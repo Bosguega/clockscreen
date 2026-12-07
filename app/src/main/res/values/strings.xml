@@ -2,6 +2,26 @@
 <resources>
     <string name="app_name">ClockScreen</string>
     <string name="start_screen_saver">Modo Relógio</string>
+    <string name="start_timer">Modo Timer</string>
+    <string name="timer_choose_duration">Defina o tempo</string>
+    <string name="timer_hours">Horas</string>
+    <string name="timer_minutes">Minutos</string>
+    <string name="timer_seconds">Segundos</string>
+    <string name="timer_start">Iniciar</string>
+    <string name="timer_pause">Pausar</string>
+    <string name="timer_resume">Continuar</string>
+    <string name="timer_cancel">Cancelar</string>
+    <string name="timer_back">Voltar</string>
+    <string name="timer_running">Contagem regressiva</string>
+    <string name="timer_paused">Timer pausado</string>
+    <string name="timer_invalid_duration">Defina um tempo maior que zero.</string>
+    <string name="timer_exact_alarm_permission">Permita alarmes e lembretes para usar o timer.</string>
+    <string name="timer_alarm_schedule_failed">Não foi possível programar o alarme. Verifique a permissão de alarmes.</string>
+    <string name="timer_finished_title">Tempo encerrado!</string>
+    <string name="timer_finished_message">Seu timer chegou ao fim.</string>
+    <string name="timer_stop_alarm">Parar alarme</string>
+    <string name="timer_notification_channel">Alarme do Timer</string>
+    <string name="timer_notification_description">Aviso sonoro quando a contagem regressiva termina.</string>
     <string name="display_style_button">Estilo do visor</string>
     <string name="display_style_title">Escolha o estilo do relógio</string>
     <string name="display_style_classic">Clássico (rádio-relógio)</string>

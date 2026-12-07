@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -21,12 +24,23 @@
         </activity>
 
         <activity
+            android:name=".TimerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.ClockScreen.ScreenSaver" />
+
+        <activity
             android:name=".ScreenSaverActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.ClockScreen.ScreenSaver"
             android:keepScreenOn="true" />
+
+        <receiver
+            android:name=".TimerAlarmReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".ClockWidgetProvider"
@@ -37,9 +51,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
             </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
 
         <receiver
@@ -51,11 +63,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
             </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info_panel" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_panel" />
         </receiver>
-
     </application>
-
 </manifest>
