@@ -4,8 +4,7 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
-    android:padding="24dp"
-    android:background="@color/bg_primary">
+    android:padding="24dp">
 
     <TextClock
         android:id="@+id/textClock"

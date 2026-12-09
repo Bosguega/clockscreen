@@ -12,6 +12,7 @@
     <string name="timer_resume">Continuar</string>
     <string name="timer_cancel">Cancelar</string>
     <string name="timer_back">Voltar</string>
+    <string name="timer_new">Novo timer</string>
     <string name="timer_running">Contagem regressiva</string>
     <string name="timer_paused">Timer pausado</string>
     <string name="timer_invalid_duration">Defina um tempo maior que zero.</string>

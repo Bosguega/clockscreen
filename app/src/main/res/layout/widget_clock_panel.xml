@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_background_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -23,7 +24,7 @@
             android:letterSpacing="0.18"
             android:text="@string/widget_panel_brand"
             android:textColor="#FF9EACBA"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:layout_width="6dp"
@@ -43,9 +44,14 @@
         android:gravity="center"
         android:includeFontPadding="false"
         android:maxLines="1"
+        android:autoSizeMaxTextSize="84sp"
+        android:autoSizeMinTextSize="28sp"
+        android:autoSizeStepGranularity="2sp"
+        android:autoSizeTextType="uniform"
         android:textColor="#FFF2F7FC"
         android:textSize="84sp"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        tools:targetApi="o" />
 
     <TextView
         android:layout_width="match_parent"

@@ -1,6 +1,7 @@
 package br.com.clockscreen
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -40,7 +41,9 @@ class TimerAlarmReceiver : BroadcastReceiver() {
             .setContentIntent(openIntent)
             .setAutoCancel(false)
             .addAction(android.R.drawable.ic_media_pause, context.getString(R.string.timer_stop_alarm), stopIntent)
-            .build()
+            .build().apply {
+                flags = flags or Notification.FLAG_INSISTENT
+            }
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
@@ -75,9 +78,14 @@ class TimerAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        fun dismissNotification(context: Context) {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+
         fun cancel(context: Context) {
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             alarm.cancel(pendingIntent(context))
+            dismissNotification(context)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_END_TIME).apply()
         }
     }

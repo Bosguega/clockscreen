@@ -4,15 +4,17 @@ import android.animation.Animator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withTranslation
 import java.util.Calendar
+import java.util.Locale
 import kotlin.random.Random
 
 class SevenSegmentClock @JvmOverloads constructor(
@@ -25,28 +27,15 @@ class SevenSegmentClock @JvmOverloads constructor(
 
     private var displayStyle = DisplayStyle.CLASSIC
     private var use24HourFormat = true
+    private val renderer = SevenSegmentRenderer()
+    private val calendar = Calendar.getInstance()
+    private val digitsBuffer = CharArray(4)
 
     fun set24HourFormat(enabled: Boolean) {
         if (use24HourFormat != enabled) {
             use24HourFormat = enabled
             invalidate()
         }
-    }
-
-    private val indicatorTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#660A00")
-        textAlign = Paint.Align.LEFT
-        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-    }
-
-    private val indicatorActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FFFF1A1A")
-        style = Paint.Style.FILL
-    }
-
-    private val indicatorInactivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#260A00")
-        style = Paint.Style.FILL
     }
 
     fun setDisplayStyle(style: DisplayStyle) {
@@ -56,111 +45,98 @@ class SevenSegmentClock @JvmOverloads constructor(
         }
     }
 
-    private val segmentMap = mapOf(
-        '0' to listOf('a', 'b', 'c', 'd', 'e', 'f'),
-        '1' to listOf('b', 'c'),
-        '2' to listOf('a', 'b', 'd', 'e', 'g'),
-        '3' to listOf('a', 'b', 'c', 'd', 'g'),
-        '4' to listOf('b', 'c', 'f', 'g'),
-        '5' to listOf('a', 'c', 'd', 'f', 'g'),
-        '6' to listOf('a', 'c', 'd', 'e', 'f', 'g'),
-        '7' to listOf('a', 'b', 'c'),
-        '8' to listOf('a', 'b', 'c', 'd', 'e', 'f', 'g'),
-        '9' to listOf('a', 'b', 'c', 'd', 'f', 'g'),
-    )
+    private val indicatorTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = "#660A00".toColorInt()
+        textAlign = Paint.Align.LEFT
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
 
-    private val allSegments = listOf('a', 'b', 'c', 'd', 'e', 'f', 'g')
-
-    private val paintLit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF0A00")
+    private val indicatorActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = "#FFFF1A1A".toColorInt()
         style = Paint.Style.FILL
     }
 
-    // Glow mais suave
+    private val indicatorInactivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = "#260A00".toColorInt()
+        style = Paint.Style.FILL
+    }
+
+    private val paintLit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = "#FF0A00".toColorInt()
+        style = Paint.Style.FILL
+    }
+
     private val paintGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#33FF0A00")
+        color = "#33FF0A00".toColorInt()
         style = Paint.Style.FILL
     }
 
     private val paintDim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0D0303")
+        color = "#0D0303".toColorInt()
         style = Paint.Style.FILL
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val maxOffsetPx = MAX_OFFSET_DP * resources.displayMetrics.density
 
     companion object {
-        private const val BURN_IN_INTERVAL_MS = 30_000L // a cada 30s (mais espaçado)
-        private const val MAX_OFFSET = 4f // menor deslocamento máximo
-        private const val ANIMATION_DURATION_MS = 800L // duração da animação suave
+        private const val BURN_IN_INTERVAL_MS = 30_000L
+        private const val MAX_OFFSET_DP = 4f
+        private const val ANIMATION_DURATION_MS = 800L
+        private const val DIGIT_COUNT = 4
     }
 
-    // Target offsets (destino final da animação)
-    private var targetOffsets = mutableListOf<Pair<Float, Float>>()
+    private val targetOffsets = MutableList(DIGIT_COUNT) { 0f to 0f }
+    private val currentOffsets = MutableList(DIGIT_COUNT) { 0f to 0f }
+    private var burnInAnimator: ValueAnimator? = null
+    private var lastAnnouncedMinute = -1
 
-    // Current animated offsets (valores atuais sendo interpolados)
-    private var currentOffsets = mutableListOf<Pair<Float, Float>>()
-
-    // Animators para cada dígito
-    private val animators = mutableListOf<ValueAnimator>()
-
-    init {
-        // Inicializa com zero offset
-        val totalDigits = 4 // HH:MM
-        targetOffsets = MutableList(totalDigits) { 0f to 0f }
-        currentOffsets = MutableList(totalDigits) { 0f to 0f }
-
-        handler.post(object : Runnable {
-            override fun run() {
-                invalidate()
-                handler.postDelayed(this, 1000)
-            }
-        })
-
-        // Atualiza offset anti burn-in com animação suave
-        handler.postDelayed(object : Runnable {
-            override fun run() {
-                applyAntiBurnInShift()
-                handler.postDelayed(this, BURN_IN_INTERVAL_MS)
-            }
-        }, BURN_IN_INTERVAL_MS)
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            invalidate()
+            handler.postDelayed(this, 1000L)
+        }
     }
 
-    /**
-     * Aplica deslocamento anti-burn-in com animação suave (interpolação linear).
-     * Em vez de pular instantaneamente para a nova posição, os dígitos
-     * deslizam suavemente durante ANIMATION_DURATION_MS.
-     */
+    private val burnInRunnable = object : Runnable {
+        override fun run() {
+            applyAntiBurnInShift()
+            handler.postDelayed(this, BURN_IN_INTERVAL_MS)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        handler.removeCallbacks(tickRunnable)
+        handler.removeCallbacks(burnInRunnable)
+        handler.post(tickRunnable)
+        handler.postDelayed(burnInRunnable, BURN_IN_INTERVAL_MS)
+    }
+
     private fun applyAntiBurnInShift() {
-        // Para animadores anteriores
-        animators.forEach { it.cancel() }
-        animators.clear()
+        burnInAnimator?.cancel()
 
-        val currentTargets = targetOffsets.toMutableList()
-        val startOffsets = currentOffsets.toMutableList()
-
-        // Gera novos offsets alvo
-        val newTargets = MutableList(targetOffsets.size) {
-            val randomDx = Random.nextFloat() * MAX_OFFSET * 2 - MAX_OFFSET
-            val randomDy = Random.nextFloat() * MAX_OFFSET * 2 - MAX_OFFSET
+        val startOffsets = currentOffsets.toList()
+        val newTargets = List(DIGIT_COUNT) {
+            val randomDx = Random.nextFloat() * maxOffsetPx * 2f - maxOffsetPx
+            val randomDy = Random.nextFloat() * maxOffsetPx * 2f - maxOffsetPx
             randomDx to randomDy
         }
-        targetOffsets = newTargets
+        for (i in 0 until DIGIT_COUNT) {
+            targetOffsets[i] = newTargets[i]
+        }
 
-        // Cria um ValueAnimator que interpola de 0f a 1f
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        burnInAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ANIMATION_DURATION_MS
             interpolator = DecelerateInterpolator()
 
             addUpdateListener { anim ->
                 val fraction = anim.animatedFraction
-                // Interpola cada dígito do offset inicial para o target
-                for (i in currentTargets.indices) {
+                for (i in 0 until DIGIT_COUNT) {
                     val startX = startOffsets[i].first
                     val startY = startOffsets[i].second
                     val targetX = newTargets[i].first
                     val targetY = newTargets[i].second
-
                     currentOffsets[i] = lerp(startX, targetX, fraction) to lerp(startY, targetY, fraction)
                 }
                 invalidate()
@@ -171,8 +147,7 @@ class SevenSegmentClock @JvmOverloads constructor(
                 override fun onAnimationEnd(anim: Animator) {}
                 override fun onAnimationRepeat(anim: Animator) {}
                 override fun onAnimationCancel(anim: Animator) {
-                    // Garante que ao cancelar os dígitos vão para o target final
-                    for (i in currentTargets.indices) {
+                    for (i in 0 until DIGIT_COUNT) {
                         currentOffsets[i] = newTargets[i]
                     }
                     invalidate()
@@ -181,21 +156,15 @@ class SevenSegmentClock @JvmOverloads constructor(
 
             start()
         }
-
-        animators.add(animator)
     }
 
-    /**
-     * Interpolação linear entre start e end com fator fraction (0..1)
-     */
-    private fun lerp(start: Float, end: Float, fraction: Float): Float {
-        return start + (end - start) * fraction
-    }
+    private fun lerp(start: Float, end: Float, fraction: Float): Float =
+        start + (end - start) * fraction
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
-        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = System.currentTimeMillis()
         val hour24 = calendar.get(Calendar.HOUR_OF_DAY)
         val minute = calendar.get(Calendar.MINUTE)
         val second = calendar.get(Calendar.SECOND)
@@ -204,34 +173,58 @@ class SevenSegmentClock @JvmOverloads constructor(
             val hour12 = hour24 % 12
             if (hour12 == 0) 12 else hour12
         }
-        val timeStr = String.format("%02d:%02d", displayHour, minute)
+
+        digitsBuffer[0] = ('0'.code + displayHour / 10).toChar()
+        digitsBuffer[1] = ('0'.code + displayHour % 10).toChar()
+        digitsBuffer[2] = ('0'.code + minute / 10).toChar()
+        digitsBuffer[3] = ('0'.code + minute % 10).toChar()
+
+        if (minute != lastAnnouncedMinute) {
+            lastAnnouncedMinute = minute
+            contentDescription = if (use24HourFormat) {
+                String.format(Locale.ROOT, "%02d:%02d", displayHour, minute)
+            } else {
+                String.format(Locale.ROOT, "%02d:%02d %s", displayHour, minute, if (isAm) "AM" else "PM")
+            }
+        }
 
         val digitWidth = width / 7f
         val digitHeight = height * 0.85f
         val digitSize = minOf(digitWidth, digitHeight)
 
-        // Largura visual real: quatro dígitos, três intervalos e o espaço dos dois-pontos.
         val clockWidth = digitSize * 5.3f
         val indicatorWidth = if (use24HourFormat) 0f else digitSize * 0.82f
         val indicatorGap = if (use24HourFormat) 0f else digitSize * 0.18f
         val groupWidth = clockWidth + indicatorGap + indicatorWidth
         val startX = (width - groupWidth) / 2f
         val startY = (height - digitSize) / 2f
+        val segmentThickness = digitSize * 0.12f
+        val gap = segmentThickness * 0.5f
+        val isModern = displayStyle == DisplayStyle.MODERN
 
         var xPos = startX
-        var offsetIndex = 0
-        for (ch in timeStr) {
-            if (ch == ':') {
+        for (i in 0 until DIGIT_COUNT) {
+            val (dx, dy) = currentOffsets[i]
+            canvas.withTranslation(dx, dy) {
+                renderer.drawDigit(
+                    canvas = this,
+                    digit = digitsBuffer[i],
+                    x = xPos,
+                    y = startY,
+                    width = digitSize,
+                    height = digitSize,
+                    thickness = segmentThickness,
+                    gap = gap,
+                    paintLit = paintLit,
+                    paintGlow = paintGlow,
+                    paintDim = paintDim,
+                    modernStyle = isModern
+                )
+            }
+            xPos += digitSize + digitSize * 0.3f
+            if (i == 1) {
                 drawColon(canvas, xPos, startY, digitSize, second % 2 == 0)
                 xPos += digitSize * 0.4f
-            } else {
-                val (dx, dy) = currentOffsets.getOrNull(offsetIndex) ?: (0f to 0f)
-                canvas.save()
-                canvas.translate(dx, dy)
-                drawDigit(canvas, ch, xPos, startY, digitSize)
-                canvas.restore()
-                xPos += digitSize + digitSize * 0.3f
-                offsetIndex++
             }
         }
 
@@ -250,58 +243,16 @@ class SevenSegmentClock @JvmOverloads constructor(
         val pmY = y + size * 0.66f
 
         canvas.drawText("AM", textX, amY + textSize * 0.32f, indicatorTextPaint)
-        canvas.drawCircle(dotX + dotRadius, amY, dotRadius,
-            if (isAm) indicatorActivePaint else indicatorInactivePaint)
-
-        canvas.drawText("PM", textX, pmY + textSize * 0.32f, indicatorTextPaint)
-        canvas.drawCircle(dotX + dotRadius, pmY, dotRadius,
-            if (isAm) indicatorInactivePaint else indicatorActivePaint)
-    }
-
-    private fun drawDigit(canvas: Canvas, digit: Char, x: Float, y: Float, size: Float) {
-        val activeSegments = segmentMap[digit] ?: return
-        val segmentThickness = size * 0.12f
-        val gap = segmentThickness * 0.5f
-
-        val segmentRects = mapOf(
-            'a' to arrayOf(x + gap, y, x + size - gap, y + segmentThickness),
-            'b' to arrayOf(x + size - segmentThickness, y + gap, x + size, y + size / 2 - gap),
-            'c' to arrayOf(x + size - segmentThickness, y + size / 2 + gap, x + size, y + size - gap),
-            'd' to arrayOf(x + gap, y + size - segmentThickness, x + size - gap, y + size),
-            'e' to arrayOf(x, y + size / 2 + gap, x + segmentThickness, y + size - gap),
-            'f' to arrayOf(x, y + gap, x + segmentThickness, y + size / 2 - gap),
-            'g' to arrayOf(x + gap, y + size / 2 - segmentThickness / 2, x + size - gap, y + size / 2 + segmentThickness / 2),
+        canvas.drawCircle(
+            dotX + dotRadius, amY, dotRadius,
+            if (isAm) indicatorActivePaint else indicatorInactivePaint
         )
 
-        for (seg in allSegments) {
-            val (left, top, right, bottom) = segmentRects[seg]!!
-            if (seg in activeSegments) {
-                drawSegment(canvas, left - gap, top - gap, right + gap, bottom + gap, paintGlow)
-                drawSegment(canvas, left, top, right, bottom, paintLit)
-            } else {
-                drawSegment(canvas, left, top, right, bottom, paintDim)
-            }
-        }
-    }
-
-    // Classic usa segmentos retos; Modern usa extremidades chanfradas.
-    private fun drawSegment(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, paint: Paint) {
-        if (displayStyle == DisplayStyle.CLASSIC) {
-            canvas.drawRect(left, top, right, bottom, paint)
-            return
-        }
-
-        val cut = minOf(right - left, bottom - top) * 0.42f
-        val path = Path().apply {
-            moveTo(left + cut, top)
-            lineTo(right - cut, top)
-            lineTo(right, (top + bottom) / 2f)
-            lineTo(right - cut, bottom)
-            lineTo(left + cut, bottom)
-            lineTo(left, (top + bottom) / 2f)
-            close()
-        }
-        canvas.drawPath(path, paint)
+        canvas.drawText("PM", textX, pmY + textSize * 0.32f, indicatorTextPaint)
+        canvas.drawCircle(
+            dotX + dotRadius, pmY, dotRadius,
+            if (isAm) indicatorInactivePaint else indicatorActivePaint
+        )
     }
 
     private fun drawColon(canvas: Canvas, x: Float, y: Float, size: Float, visible: Boolean) {
@@ -323,7 +274,7 @@ class SevenSegmentClock @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         handler.removeCallbacksAndMessages(null)
-        animators.forEach { it.cancel() }
-        animators.clear()
+        burnInAnimator?.cancel()
+        burnInAnimator = null
     }
 }
